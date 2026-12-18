@@ -63,6 +63,8 @@ var ParticipantMethods = map[string]lua.LGFunction{
 	"sendUpdate":                   LuaSendUpdate,
 	"sendUpdateToAvatarId":         LuaSendUpdateToAvatarId,
 	"sendUpdateToAccountId":        LuaSendUpdateToAccountId,
+	"declareObject":                LuaDeclareObject,
+	"undeclareObject":              LuaUndeclareObject,
 	"queryObjectFields":            LuaQueryObjectFields,
 	"setDatabaseValues":            LuaSetDatabaseValues,
 	"routeDatagram":                LuaRouteDatagram,
@@ -242,6 +244,38 @@ func LuaSendUpdateToAccountId(L *lua.LState) int {
 	v := L.Get(6)
 
 	participant.sendUpdateToChannel(Channel_t(accountId+(3<<32)), Doid_t(from), className, fieldName, v)
+	return 1
+}
+
+func LuaDeclareObject(L *lua.LState) int {
+	participant := CheckParticipant(L, 1)
+	accountId := L.CheckInt(2)
+	doId := Doid_t(L.CheckInt(3))
+	clsName := L.CheckString(4)
+
+	cls := core.DC.GetClassByName(clsName)
+	if cls == nil {
+		L.ArgError(4, "Class not found.")
+		return 0
+	}
+
+	dg := NewDatagram()
+	dg.AddServerHeader(Channel_t(accountId+(3<<32)), 0, CLIENT_AGENT_DECLARE_OBJECT)
+	dg.AddDoid(doId)
+	dg.AddUint16(uint16(cls.GetNumber()))
+	participant.RouteDatagram(dg)
+	return 1
+}
+
+func LuaUndeclareObject(L *lua.LState) int {
+	participant := CheckParticipant(L, 1)
+	accountId := L.CheckInt(2)
+	doId := Doid_t(L.CheckInt(3))
+
+	dg := NewDatagram()
+	dg.AddServerHeader(Channel_t(accountId+(3<<32)), 0, CLIENT_AGENT_UNDECLARE_OBJECT)
+	dg.AddDoid(doId)
+	participant.RouteDatagram(dg)
 	return 1
 }
 
