@@ -18,6 +18,7 @@ import (
 
 	"github.com/apex/log"
 	gluahttp "github.com/cjoudrey/gluahttp"
+	"github.com/redis/go-redis/v9"
 	gluacrypto "github.com/tengattack/gluacrypto"
 	libs "github.com/vadv/gopher-lua-libs"
 	lua "github.com/yuin/gopher-lua"
@@ -50,6 +51,8 @@ type LuaRole struct {
 	L            *lua.LState
 	LQueue       []LuaQueueEntry
 	processQueue chan bool
+
+	redisClient *redis.Client
 }
 
 func NewLuaRole(config core.Role) bool {

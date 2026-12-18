@@ -72,6 +72,9 @@ var ParticipantMethods = map[string]lua.LGFunction{
 	"getRelatedDatabaseValues":     LuaGetRelateDatabaseValues,
 	"packFieldToDatagram":          LuaPackFieldToDatagram,
 	"doLater":                      LuaDoLater,
+	"redisConnect":                 LuaRedisConnect,
+	"redisPublish":                 LuaRedisPublish,
+	"redisSubscribe":               LuaRedisSubscribe,
 }
 
 func LuaDoLater(L *lua.LState) int {
