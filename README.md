@@ -42,6 +42,8 @@ The compatible build tags is as follows:
 
 `no_websocket` omits WebSocket support from the Client Agent.
 
+`no_redis` omits Redis support from Lua roles.
+
 ## Projects using OtpGo ##
 [Mewtwo](https://gitlab.com/sunrisemmos/Mewtwo) ([Sunrise Games'](https://sunrise.games/) Toontown servers)
 

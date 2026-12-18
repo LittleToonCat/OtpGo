@@ -1,15 +1,25 @@
-//go:build !no_luarole
+//go:build !no_luarole && !no_redis
 
 package luarole
 
 import (
 	"context"
 	"otpgo/core"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 	lua "github.com/yuin/gopher-lua"
 )
+
+var redisClients sync.Map
+
+func getRedisClient(participant *LuaRole) *redis.Client {
+	if v, ok := redisClients.Load(participant); ok {
+		return v.(*redis.Client)
+	}
+	return nil
+}
 
 func LuaRedisConnect(L *lua.LState) int {
 	participant := CheckParticipant(L, 1)
@@ -17,8 +27,8 @@ func LuaRedisConnect(L *lua.LState) int {
 	password := L.OptString(3, "")
 	db := L.OptInt(4, 0)
 
-	if participant.redisClient != nil {
-		_ = participant.redisClient.Close()
+	if prev := getRedisClient(participant); prev != nil {
+		_ = prev.Close()
 	}
 
 	client := redis.NewClient(&redis.Options{
@@ -37,7 +47,7 @@ func LuaRedisConnect(L *lua.LState) int {
 		return 2
 	}
 
-	participant.redisClient = client
+	redisClients.Store(participant, client)
 	L.Push(lua.LBool(true))
 	return 1
 }
@@ -47,7 +57,8 @@ func LuaRedisPublish(L *lua.LState) int {
 	channel := L.CheckString(2)
 	message := L.CheckString(3)
 
-	if participant.redisClient == nil {
+	client := getRedisClient(participant)
+	if client == nil {
 		L.Push(lua.LBool(false))
 		L.Push(lua.LString("redis client not connected"))
 		return 2
@@ -56,7 +67,7 @@ func LuaRedisPublish(L *lua.LState) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	if err := participant.redisClient.Publish(ctx, channel, message).Err(); err != nil {
+	if err := client.Publish(ctx, channel, message).Err(); err != nil {
 		L.Push(lua.LBool(false))
 		L.Push(lua.LString(err.Error()))
 		return 2
@@ -71,13 +82,14 @@ func LuaRedisSubscribe(L *lua.LState) int {
 	channel := L.CheckString(2)
 	callback := L.CheckFunction(3)
 
-	if participant.redisClient == nil {
+	client := getRedisClient(participant)
+	if client == nil {
 		L.Push(lua.LBool(false))
 		L.Push(lua.LString("redis client not connected"))
 		return 2
 	}
 
-	pubsub := participant.redisClient.Subscribe(context.Background(), channel)
+	pubsub := client.Subscribe(context.Background(), channel)
 	ch := pubsub.Channel()
 
 	go func() {
