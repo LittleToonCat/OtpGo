@@ -45,6 +45,8 @@ The compatible build tags is as follows:
 `no_redis` omits Redis support from Lua roles.
 
 ## Projects using OtpGo ##
+[Open Toontown](https://github.com/open-toontown/open-toontown) (Open source Toontown project based on the latest version of Disney's Toontown Online (sv1.0.47.38))
+
 [Mewtwo](https://gitlab.com/sunrisemmos/Mewtwo) ([Sunrise Games'](https://sunrise.games/) Toontown servers)
 
 [Dialga](https://github.com/WorldOfCarsRE/game-server) ([Sunrise Games'](https://sunrise.games/) World of Cars Online servers)
