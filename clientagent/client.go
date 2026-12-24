@@ -262,7 +262,7 @@ func (c *Client) buildInterest(id uint16, parent Doid_t, zones []Zone_t, server 
 }
 
 func (c *Client) addInterest(i Interest, context uint32, caller Channel_t) {
-	c.log.Debugf("addInterest(%t)", i)
+	c.log.Debugf("addInterest(%+v)", i)
 	var zones []Zone_t
 
 	for _, zone := range i.zones {
