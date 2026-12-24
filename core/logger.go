@@ -147,7 +147,7 @@ func (h *Handler) HandleLog(e *log.Entry) error {
 	timeString := fmt.Sprintf("%02d:%02d:%02d", hour, e.Timestamp.Minute(), e.Timestamp.Second())
 
 	grey.Fprintf(h.Writer, "[%s %s] ", e.Timestamp.Format("2006-01-02"), timeString)
-	color.Fprintf(h.Writer, bold.Sprintf("%*s: ", 1, level))
+	color.Fprintf(h.Writer, "%s", bold.Sprintf("%*s: ", 1, level))
 
 	fmt.Fprintf(h.Writer, "%s: %s", name, e.Message)
 	fmt.Fprintln(h.Writer)
