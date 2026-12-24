@@ -784,15 +784,10 @@ func (c *Client) HandleDatagram(dg Datagram, dgi *DatagramIterator) {
 		}
 		c.pendingInterests.RUnlock()
 
-		interestIterator := c.interests.Iterator()
-		for interestIterator.Next() {
-			iop := interestIterator.Value().Interface().(Interest)
-			if iop.parent == parent && iop.hasZone(zone) {
-				dgi.Seek(offset)
-				c.handleObjectEntrance(dgi, msgType == STATESERVER_OBJECT_ENTER_LOCATION_WITH_REQUIRED_OTHER)
-			}
+		if len(c.lookupInterests(parent, zone)) != 0 {
+			dgi.Seek(offset)
+			c.handleObjectEntrance(dgi, msgType == STATESERVER_OBJECT_ENTER_LOCATION_WITH_REQUIRED_OTHER)
 		}
-		c.interests.RUnlock()
 	case STATESERVER_OBJECT_GET_ZONE_COUNT_RESP:
 		fallthrough
 	case STATESERVER_OBJECT_GET_ZONES_COUNT_RESP:
@@ -971,6 +966,9 @@ func (i *InterestOperation) finish() {
 	i.client.Lock()
 	defer i.client.Unlock()
 
+	if i.finished {
+		return
+	}
 	i.finished = true
 	i.timeout.Stop()
 	if !i.timedOut {
@@ -996,6 +994,13 @@ func (i *InterestOperation) finish() {
 			other := msgType == STATESERVER_OBJECT_ENTER_INTEREST_WITH_REQUIRED_OTHER
 
 			dgi.Skip(Dgsize) // Skip request context
+			offset := dgi.Tell()
+			do, parent, zone := dgi.ReadDoid(), dgi.ReadDoid(), dgi.ReadZone()
+			dgi.Seek(offset)
+			if len(i.client.lookupInterests(parent, zone)) == 0 {
+				i.client.pendingObjects.Delete(do, false)
+				continue
+			}
 			i.client.handleObjectEntrance(dgi, other)
 		}
 	}
