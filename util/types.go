@@ -26,7 +26,7 @@ const (
 	CHANNEL_CLIENT_BROADCAST = Channel_t(4014) // From AIMsgTypes.py
 	BCHAN_STATESERVERS       = Channel_t(12)
 	BCHAN_DBSERVERS          = Channel_t(13)
-	PARENT_PREFIX            = Channel_t(1) << ZONE_BITS
+	PARENT_PREFIX            = Channel_t(0xFFFFFFFF) << ZONE_BITS
 	DATABASE_PREFIX          = Channel_t(2) << ZONE_BITS
 	CONTROL_MESSAGE          = Channel_t(4001)
 )
