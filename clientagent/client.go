@@ -97,17 +97,17 @@ type Client struct {
 	shouldProcess chan bool
 	stopChan      chan bool
 
-	seenObjects       []Doid_t
-	sessionObjects    []Doid_t
-	historicalObjects []Doid_t
+	seenObjects    []Doid_t
+	sessionObjects []Doid_t
 
-	visibleObjects   *MutexMap[Doid_t, VisibleObject]
-	declaredObjects  *MutexMap[Doid_t, DeclaredObject]
-	ownedObjects     *MutexMap[Doid_t, OwnedObject]
-	pendingObjects   *MutexMap[Doid_t, uint32]
-	interests        *MutexMap[uint16, Interest]
-	pendingInterests *MutexMap[uint32, *InterestOperation]
-	sendableFields   *MutexMap[Doid_t, []uint16]
+	visibleObjects    *MutexMap[Doid_t, VisibleObject]
+	historicalObjects *MutexMap[Doid_t, *dc.DCClass]
+	declaredObjects   *MutexMap[Doid_t, DeclaredObject]
+	ownedObjects      *MutexMap[Doid_t, OwnedObject]
+	pendingObjects    *MutexMap[Doid_t, uint32]
+	interests         *MutexMap[uint16, Interest]
+	pendingInterests  *MutexMap[uint32, *InterestOperation]
+	sendableFields    *MutexMap[Doid_t, []uint16]
 
 	conn   gonet.Conn
 	client *net.Client
@@ -135,6 +135,7 @@ func NewClient(config core.Role, ca *ClientAgent, conn gonet.Conn) *Client {
 		queryFieldsContextMap: NewMutexMap[uint32, func(dgi *DatagramIterator)](),
 		authenticated:         false,
 		visibleObjects:        NewMutexMap[Doid_t, VisibleObject](),
+		historicalObjects:     NewMutexMap[Doid_t, *dc.DCClass](),
 		declaredObjects:       NewMutexMap[Doid_t, DeclaredObject](),
 		ownedObjects:          NewMutexMap[Doid_t, OwnedObject](),
 		pendingObjects:        NewMutexMap[Doid_t, uint32](),
@@ -457,30 +458,31 @@ func (c *Client) clearVisibleObjects(do Doid_t) {
 	}
 
 	for _, object := range objects {
-		if _, ok := c.visibleObjects.Get(object); ok {
-			c.addHistoricalObject(object)
-			c.visibleObjects.Delete(object, false)
-		}
+		c.visibleObjects.Delete(object, false)
 	}
+	c.historicalObjects.Clear(false)
 	c.seenObjects = slices.DeleteFunc(c.seenObjects, func(object Doid_t) bool {
 		return slices.Contains(objects, object)
 	})
 }
 
-func (c *Client) historicalObject(do Doid_t) bool {
-	for i := range c.historicalObjects {
-		if c.historicalObjects[i] == do {
-			return true
-		}
+func (c *Client) addHistoricalObject(do Doid_t) {
+	if obj, ok := c.visibleObjects.Get(do); ok {
+		c.historicalObjects.Set(do, obj.dc, false)
 	}
-	return false
 }
 
-func (c *Client) addHistoricalObject(do Doid_t) {
-	if c.historicalObject(do) {
-		return
+func (c *Client) lookupHistoricalObject(do Doid_t, field uint16) *dc.DCClass {
+	dclass, ok := c.historicalObjects.Get(do)
+	if !ok {
+		return nil
 	}
-	c.historicalObjects = append(c.historicalObjects, do)
+
+	dcField := dclass.GetFieldByIndex(int(field))
+	if dcField == nil || !c.isFieldSendable(do, dcField) {
+		return nil
+	}
+	return dclass
 }
 
 func (c *Client) lookupObject(do Doid_t) *dc.DCClass {
@@ -1379,11 +1381,9 @@ func (c *Client) isFieldSendable(do Doid_t, field dc.DCField) bool {
 func (c *Client) handleClientUpdateField(do Doid_t, field uint16, dgi *DatagramIterator) {
 	dclass := c.lookupObject(do)
 	if dclass == nil {
-		if c.historicalObject(do) {
-			// Skip the data to prevent the excess data ejection.
-			dgi.Skip(dgi.RemainingSize())
-			return
-		}
+		dclass = c.lookupHistoricalObject(do, field)
+	}
+	if dclass == nil {
 		c.log.Debugf("Attempted to send field update to unknown object: %d", do)
 		// c.sendDisconnect(CLIENT_DISCONNECT_MISSING_OBJECT, fmt.Sprintf("Attempted to send field update to unknown object: %d", do), true)
 		// Skip the data to prevent the excess data ejection.
