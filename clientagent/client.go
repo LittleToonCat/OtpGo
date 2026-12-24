@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"fmt"
@@ -237,6 +238,17 @@ func (c *Client) lookupInterests(parent Doid_t, zone Zone_t) []Interest {
 	}
 	c.interests.RUnlock()
 	return interests
+}
+
+func (c *Client) hasInterestIn(parent Doid_t) bool {
+	iterator := c.interests.Iterator()
+	defer c.interests.RUnlock()
+	for iterator.Next() {
+		if iterator.Value().Interface().(Interest).parent == parent {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Client) buildInterest(id uint16, parent Doid_t, zones []Zone_t, server bool) Interest {
@@ -687,6 +699,11 @@ func (c *Client) HandleDatagram(dg Datagram, dgi *DatagramIterator) {
 				return
 			}
 			c.log.Warnf("Received server-side object delete for unknown object %d", do)
+			return
+		}
+
+		if strings.HasSuffix(dclass.GetName(), "District") && c.hasInterestIn(do) {
+			c.sendDisconnect(CLIENT_DISCONNECT_SESSION_OBJECT_DELETED, fmt.Sprintf("The district with id %d has been reset", do), false)
 			return
 		}
 
