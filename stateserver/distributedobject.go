@@ -265,6 +265,10 @@ func (d *DistributedObject) handleLocationChange(parent Doid_t, zone Zone_t, sen
 		targets = append(targets, d.ownerChannel)
 	}
 
+	if d.aiChannel != INVALID_CHANNEL {
+		targets = append(targets, d.aiChannel)
+	}
+
 	if parent == d.do {
 		d.log.Warn("Object cannot be parented to itself.")
 		return
@@ -301,10 +305,6 @@ func (d *DistributedObject) handleLocationChange(parent Doid_t, zone Zone_t, sen
 		d.zone = zone
 		targets = append(targets, Channel_t(oldParent))
 		targets = append(targets, LocationAsChannel(oldParent, oldZone))
-
-		if d.aiChannel != INVALID_CHANNEL {
-			targets = append(targets, d.aiChannel)
-		}
 	} else {
 		return
 	}
@@ -457,6 +457,7 @@ func (d *DistributedObject) handleOneUpdate(dgi *DatagramIterator, sender Channe
 	if !ok || dgi.RemainingSize() > 0 {
 		dgi.Seek(offset)
 		d.log.Errorf("Received invalid update data for field \"%s\"!\n%s\n%x", field.GetName(), dgi, dgi.ReadRemainder())
+		return false
 	}
 
 	// Hand things over to finishHandleUpdate
