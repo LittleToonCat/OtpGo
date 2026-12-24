@@ -343,7 +343,6 @@ func (c *Client) removeInterest(i Interest, context uint32) {
 }
 
 func (c *Client) closeZones(parent Doid_t, zones []Zone_t) {
-	c.log.Debugf("Closing zones: %t", zones)
 	c.log.Debugf("Closing zones: %v", zones)
 	var toRemove []Doid_t
 
