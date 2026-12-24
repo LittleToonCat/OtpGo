@@ -694,7 +694,8 @@ func (c *Client) HandleDatagram(dg Datagram, dgi *DatagramIterator) {
 	// 	}
 	case STATESERVER_OBJECT_DELETE_RAM:
 		do := dgi.ReadDoid()
-		if c.lookupObject(do) == nil {
+		dclass := c.lookupObject(do)
+		if dclass == nil {
 			if c.tryQueuePending(do, dg) {
 				return
 			}
