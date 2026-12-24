@@ -18,8 +18,6 @@ const BUFF_SIZE = 4096
 const maxOutboundBytes = 4 * 1024 * 1024
 
 // DatagramHandler is an interface for which structures that can accept datagrams may
-//
-//	implement to accept datagrams from a client, such as an MD participant.
 // implement to accept datagrams from a client, such as an MD participant.
 type DatagramHandler interface {
 	// Handles a message received from the client
