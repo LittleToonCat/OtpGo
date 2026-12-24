@@ -46,8 +46,10 @@ type OwnedObject struct {
 
 type VisibleObject struct {
 	DeclaredObject
-	parent Doid_t
-	zone   Zone_t
+	parent        Doid_t
+	zone          Zone_t
+	parentingRule parentingRule
+	autoInterest  uint16
 }
 
 type Interest struct {
@@ -55,6 +57,7 @@ type Interest struct {
 	parent Doid_t
 	zones  []Zone_t
 	server bool
+	auto   bool
 }
 
 func (i *Interest) hasZone(zone Zone_t) bool {
@@ -262,6 +265,7 @@ func (c *Client) buildInterest(id uint16, parent Doid_t, zones []Zone_t, server 
 }
 
 func (c *Client) addInterest(i Interest, context uint32, caller Channel_t) {
+	c.expandInterest(&i)
 	c.log.Debugf("addInterest(%+v)", i)
 	var zones []Zone_t
 
@@ -295,7 +299,9 @@ func (c *Client) addInterest(i Interest, context uint32, caller Channel_t) {
 
 	if len(zones) == 0 {
 		// We aren't requesting any new zones, so let the client know we finished
-		c.notifyInterestDone(i.id, []Channel_t{caller})
+		if !i.auto {
+			c.notifyInterestDone(i.id, []Channel_t{caller})
+		}
 
 		if !i.server {
 			c.handleInterestDone(i.id, context)
@@ -307,6 +313,7 @@ func (c *Client) addInterest(i Interest, context uint32, caller Channel_t) {
 	iopContext := c.context.Add(1)
 	iop := NewInterestOperation(c, c.config.Tuning.Interest_Timeout, i.id,
 		context, iopContext, i.parent, zones, caller, i.server)
+	iop.auto = i.auto
 	c.pendingInterests.Set(iopContext, iop, false)
 
 	resp := NewDatagram()
@@ -397,6 +404,7 @@ func (c *Client) removeVisibleObjects(objects []Doid_t) {
 			}
 		}
 
+		c.closeAutoInterest(do)
 		if i := slices.Index(c.seenObjects, do); i != -1 {
 			c.seenObjects = slices.Delete(c.seenObjects, i, i+1)
 			c.handleRemoveObject(do, false)
@@ -524,13 +532,15 @@ func (c *Client) handleObjectEntrance(dgi *DatagramIterator, other bool) {
 				do: do,
 				dc: cls,
 			},
-			parent: parent,
-			zone:   zone,
+			parent:        parent,
+			zone:          zone,
+			parentingRule: c.readEntranceParentingRule(cls, dgi),
 		}, false)
 	}
 	c.seenObjects = append(c.seenObjects, do)
 
 	c.handleAddObject(do, parent, zone, dc, dgi, other)
+	c.openAutoInterest(do, core.DC.GetClass(int(dc)))
 }
 
 func (c *Client) notifyInterestDone(interestId uint16, callers []Channel_t) {
@@ -699,6 +709,7 @@ func (c *Client) HandleDatagram(dg Datagram, dgi *DatagramIterator) {
 				c.log.Warnf("Received server-side field update for object %s(%d) with unknown field %d", dclass.GetName(), do, field)
 				return
 			}
+			c.trackParentingRule(do, dcField, dgi)
 			c.handleUpdateField(do, dclass, dcField, dgi)
 		}
 	// case STATESERVER_OBJECT_UPDATE_FIELD_MULTIPLE:
@@ -901,6 +912,7 @@ type InterestOperation struct {
 	pendingQueue  []Datagram
 
 	server bool
+	auto   bool
 }
 
 func NewInterestOperation(client *Client, timeout int, interestId uint16,
@@ -1007,7 +1019,9 @@ func (i *InterestOperation) finish() {
 	i.generateQueue = nil
 
 	// Send out interest done messages
-	i.client.notifyInterestDone(i.interestId, i.callers)
+	if !i.auto {
+		i.client.notifyInterestDone(i.interestId, i.callers)
+	}
 
 	if !i.server {
 		i.client.handleInterestDone(i.interestId, i.clientContext)

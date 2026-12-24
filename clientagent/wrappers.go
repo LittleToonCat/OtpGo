@@ -910,6 +910,9 @@ func LuaHandleAddInterest(L *lua.LState) int {
 	client.Lock()
 	defer client.Unlock()
 
+	if current, ok := client.interests.Get(handle); ok && current.auto {
+		return 0
+	}
 	client.addInterest(i, context, 0)
 
 	return 1
@@ -939,7 +942,9 @@ func LuaHandleRemoveInterest(L *lua.LState) int {
 		client.Lock()
 		defer client.Unlock()
 
-		client.removeInterest(i, context)
+		if !i.auto {
+			client.removeInterest(i, context)
+		}
 	} else {
 		client.log.Debugf("Attempted to remove non-existant interest: %d", handle)
 		client.handleInterestDone(handle, context)
