@@ -855,7 +855,11 @@ func (c *Client) HandleDatagram(dg Datagram, dgi *DatagramIterator) {
 			}
 		}
 	case STATESERVER_OBJECT_CHANGE_OWNER_RECV:
-		c.log.Warn("TODO: STATESERVER_OBJECT_CHANGE_OWNER_RECV")
+		do := dgi.ReadDoid()
+		if _, owned := c.ownedObjects.Get(do); owned {
+			c.handleRemoveOwnership(do)
+			c.ownedObjects.Delete(do, false)
+		}
 	case DBSERVER_CREATE_STORED_OBJECT_RESP:
 		context, code, doId := dgi.ReadUint32(), dgi.ReadUint8(), dgi.ReadDoid()
 		c.handleCreateDatabaseResp(context, code, doId)
