@@ -344,48 +344,69 @@ func (c *Client) removeInterest(i Interest, context uint32) {
 
 func (c *Client) closeZones(parent Doid_t, zones []Zone_t) {
 	c.log.Debugf("Closing zones: %t", zones)
+	c.log.Debugf("Closing zones: %v", zones)
 	var toRemove []Doid_t
 
 	iterator := c.visibleObjects.Iterator()
 	for iterator.Next() {
 		obj := iterator.Value().Interface().(VisibleObject)
-		if obj.parent != parent {
-			// Object does not belong to the parent in question
-			continue
+		if obj.parent == parent && slices.Contains(zones, obj.zone) {
+			toRemove = append(toRemove, obj.do)
 		}
 
-		for i := range zones {
-			if zones[i] == obj.zone {
-				for i := range c.sessionObjects {
-					if c.sessionObjects[i] == obj.do {
-						c.sendDisconnect(CLIENT_DISCONNECT_SESSION_OBJECT_DELETED,
-							"A session object has unexpectedly left interest.", false)
-						c.visibleObjects.RUnlock()
-						return
-					}
-				}
-
-				c.handleRemoveObject(obj.do, false)
-				tempSeenObjectSlice := make([]Doid_t, 0)
-				for _, o := range c.seenObjects {
-					if o != obj.do {
-						tempSeenObjectSlice = append(tempSeenObjectSlice, o)
-					}
-				}
-				c.seenObjects = tempSeenObjectSlice
-				toRemove = append(toRemove, obj.do)
-			}
+	for _, do := range toRemove {
+		if slices.Contains(c.sessionObjects, do) {
+			c.sendDisconnect(CLIENT_DISCONNECT_SESSION_OBJECT_DELETED,
+				"A session object has unexpectedly left interest.", false)
+			return
 		}
+	}
+
+	c.removeVisibleObjects(toRemove)
+
+	for _, zone := range zones {
+		c.UnsubscribeChannel(LocationAsChannel(parent, zone))
+	}
+}
+
+func (c *Client) removeVisibleObjects(objects []Doid_t) {
+	if len(objects) == 0 {
+		return
+	}
+
+	children := make(map[Doid_t][]Doid_t)
+	iterator := c.visibleObjects.Iterator()
+	for iterator.Next() {
+		obj := iterator.Value().Interface().(VisibleObject)
+		children[obj.parent] = append(children[obj.parent], obj.do)
 	}
 	c.visibleObjects.RUnlock()
 
-	for _, do := range toRemove {
+	visited := make(map[Doid_t]bool)
+	var remove func(do Doid_t)
+	remove = func(do Doid_t) {
+		if visited[do] {
+			return
+		}
+		visited[do] = true
+
+		for _, child := range children[do] {
+			if !slices.Contains(c.sessionObjects, child) {
+				remove(child)
+			}
+		}
+
+		if i := slices.Index(c.seenObjects, do); i != -1 {
+			c.seenObjects = slices.Delete(c.seenObjects, i, i+1)
+			c.handleRemoveObject(do, false)
+		}
+
 		c.addHistoricalObject(do)
 		c.visibleObjects.Delete(do, false)
 	}
 
-	for _, zone := range zones {
-		c.UnsubscribeChannel(LocationAsChannel(parent, zone))
+	for _, do := range objects {
+		remove(do)
 	}
 }
 
@@ -721,23 +742,12 @@ func (c *Client) HandleDatagram(dg Datagram, dgi *DatagramIterator) {
 
 		c.sessionObjects = tempSessionObjectSlice
 
-		tempSeenObjectSlice := make([]Doid_t, 0)
-		for _, so := range c.seenObjects {
-			if so != do {
-				tempSeenObjectSlice = append(tempSeenObjectSlice, so)
-			} else {
-				c.handleRemoveObject(do, false)
-			}
-		}
-		c.seenObjects = tempSeenObjectSlice
+		c.removeVisibleObjects([]Doid_t{do})
 
 		if _, ok := c.ownedObjects.Get(do); ok {
 			c.handleRemoveOwnership(do)
 			c.ownedObjects.Delete(do, false)
 		}
-
-		c.addHistoricalObject(do)
-		c.visibleObjects.Delete(do, false)
 	case STATESERVER_OBJECT_ENTER_OWNER_RECV:
 		do, parent, zone, dc := dgi.ReadDoid(), dgi.ReadDoid(), dgi.ReadZone(), dgi.ReadUint16()
 
@@ -840,23 +850,7 @@ func (c *Client) HandleDatagram(dg Datagram, dgi *DatagramIterator) {
 				c.handleObjectLocation(do, parent, zone)
 			} else {
 				// Not interested, delete.
-				tempSeenObjectSlice := make([]Doid_t, 0)
-				for _, so := range c.seenObjects {
-					if so != do {
-						tempSeenObjectSlice = append(tempSeenObjectSlice, so)
-					} else {
-						c.handleRemoveObject(do, false)
-					}
-				}
-				c.seenObjects = tempSeenObjectSlice
-
-				if _, ok := c.ownedObjects.Get(do); ok {
-					c.handleRemoveOwnership(do)
-					c.ownedObjects.Delete(do, false)
-				}
-
-				c.addHistoricalObject(do)
-				c.visibleObjects.Delete(do, false)
+				c.removeVisibleObjects([]Doid_t{do})
 			}
 		}
 	case STATESERVER_OBJECT_CHANGE_OWNER_RECV:
