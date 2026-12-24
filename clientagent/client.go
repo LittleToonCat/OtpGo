@@ -419,6 +419,54 @@ func (c *Client) removeVisibleObjects(objects []Doid_t) {
 	}
 }
 
+func (c *Client) clearVisibleObjects(do Doid_t) {
+	children := make(map[Doid_t][]Doid_t)
+	objectIterator := c.visibleObjects.Iterator()
+	for objectIterator.Next() {
+		obj := objectIterator.Value().Interface().(VisibleObject)
+		children[obj.parent] = append(children[obj.parent], obj.do)
+	}
+	c.visibleObjects.RUnlock()
+
+	objects := []Doid_t{do}
+	for i := 0; i < len(objects); i++ {
+		for _, child := range children[objects[i]] {
+			if !slices.Contains(objects, child) {
+				objects = append(objects, child)
+			}
+		}
+	}
+
+	var interests []Interest
+	interestIterator := c.interests.Iterator()
+	for interestIterator.Next() {
+		i := interestIterator.Value().Interface().(Interest)
+		if slices.Contains(objects, i.parent) {
+			interests = append(interests, i)
+		}
+	}
+	c.interests.RUnlock()
+
+	for _, i := range interests {
+		for _, zone := range i.zones {
+			if len(c.lookupInterests(i.parent, zone)) == 1 {
+				c.UnsubscribeChannel(LocationAsChannel(i.parent, zone))
+			}
+		}
+		c.interests.Delete(i.id, false)
+	}
+
+	for _, object := range objects {
+		if _, ok := c.visibleObjects.Get(object); ok {
+			c.addHistoricalObject(object)
+			c.visibleObjects.Delete(object, false)
+		}
+	}
+	c.seenObjects = slices.DeleteFunc(c.seenObjects, func(object Doid_t) bool {
+		return slices.Contains(objects, object)
+	})
+}
+
 func (c *Client) historicalObject(do Doid_t) bool {
 	for i := range c.historicalObjects {
 		if c.historicalObjects[i] == do {
