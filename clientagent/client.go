@@ -352,6 +352,8 @@ func (c *Client) closeZones(parent Doid_t, zones []Zone_t) {
 		if obj.parent == parent && slices.Contains(zones, obj.zone) {
 			toRemove = append(toRemove, obj.do)
 		}
+	}
+	c.visibleObjects.RUnlock()
 
 	for _, do := range toRemove {
 		if slices.Contains(c.sessionObjects, do) {
